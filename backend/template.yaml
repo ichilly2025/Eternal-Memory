@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Diary DApp Backend
+
+Globals:
+  Function:
+    Timeout: 30
+    Runtime: provided.al2023
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        DYNAMODB_TABLE: !Ref DiaryTable
+        CONTRACT_ADDRESS: "0x92f44D5c1A76f5b4b103443bFce8Cb565A742b47"
+        RPC_URL: "https://arb-sepolia.g.alchemy.com/v2/GA5ibaTuz122ssPqQhWL7"
+
+Resources:
+  DiaryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: DiaryTable
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: author
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: N
+      KeySchema:
+        - AttributeName: author
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+
+  DiaryApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      Cors:
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type'"
+        AllowOrigin: "'*'"
+
+  SyncFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: go1.x
+    Properties:
+      CodeUri: functions/sync/
+      Handler: bootstrap
+      Events:
+        SyncApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref DiaryApi
+            Path: /diary/sync
+            Method: POST
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DiaryTable
+
+  ListFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: go1.x
+    Properties:
+      CodeUri: functions/list/
+      Handler: bootstrap
+      Events:
+        ListApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref DiaryApi
+            Path: /diary/list
+            Method: GET
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref DiaryTable
+
+  SearchFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: go1.x
+    Properties:
+      CodeUri: functions/search/
+      Handler: bootstrap
+      Events:
+        SearchApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref DiaryApi
+            Path: /diary/search
+            Method: GET
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref DiaryTable
+
+Outputs:
+  ApiEndpoint:
+    Description: "API Gateway endpoint URL"
+    Value: !Sub "https://${DiaryApi}.execute-api.${AWS::Region}.amazonaws.com/prod"
+  DiaryTableName:
+    Description: "DynamoDB table name"
+    Value: !Ref DiaryTable
